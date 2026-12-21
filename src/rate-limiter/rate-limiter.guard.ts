@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Injectable,
   HttpException,
+  ServiceUnavailableException,
   HttpStatus,
   Logger,
 } from '@nestjs/common';
@@ -48,7 +49,7 @@ export class RateLimiterGuard implements CanActivate {
       if (error instanceof HttpException) throw error;
 
       this.logger.error('Rate limiter internal error', error);
-      return true;
+      throw new ServiceUnavailableException('Rate limiter unavailable');
     }
   }
 }
