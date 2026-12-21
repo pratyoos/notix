@@ -1,4 +1,5 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { RateLimiterGuard } from '../rate-limiter/rate-limiter.guard';
+import { UseGuards, Body, Controller, Post } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
 interface AuthDto {
@@ -13,6 +14,7 @@ interface RegisterResponse {
   role: string;
 }
 
+@UseGuards(RateLimiterGuard)
 @Controller('auth')
 export class AuthController {
   constructor(private authService: AuthService) {}
@@ -22,7 +24,7 @@ export class AuthController {
     const user = await this.authService.register(
       body.email,
       body.password,
-      body.role,
+      body.role ?? 'user',
     );
     return { id: user.id, email: user.email, role: user.role };
   }
@@ -32,7 +34,7 @@ export class AuthController {
     const user = await this.authService.validateUser(
       body.email,
       body.password,
-      body.role,
+      body.role ?? 'user',
     );
     return this.authService.login(user);
   }
