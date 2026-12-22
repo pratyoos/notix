@@ -14,11 +14,7 @@ export class UserService {
     return this.userRepo.findOne({ where: { email } });
   }
 
-  async create(
-    email: string,
-    password: string,
-    role: string,
-  ): Promise<User> {
+  async create(email: string, password: string, role: string): Promise<User> {
     const user = this.userRepo.create({ email, password, role });
     return this.userRepo.save(user);
   }

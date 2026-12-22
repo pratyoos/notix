@@ -1,36 +1,57 @@
-import { Injectable, Logger } from '@nestjs/common';
-import rabbitmqConfig from '../../config/rabbitmq.config';
-import { RabbitmqConnection } from '../rabbitmq.connection';
-
-type ConsumerHandler<T> = (payload: T) => Promise<void> | void;
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import config from '../../config/rabbitmq.config';
+import { delays, retryQueue, RabbitmqConnection } from '../rabbitmq.connection';
+import { publishConfirmed } from '../publisher/event.publisher';
 
 @Injectable()
 export class EventConsumer {
-	private readonly logger = new Logger(EventConsumer.name);
+  private readonly logger = new Logger(EventConsumer.name);
+  constructor(private readonly broker: RabbitmqConnection) {}
 
-	constructor(private readonly rabbitmqConnection: RabbitmqConnection) {}
-
-	async consume<T>(queue: string, handler: ConsumerHandler<T>): Promise<void> {
-		const channel = await this.rabbitmqConnection.getChannel();
-		await this.rabbitmqConnection.assertQueue(queue);
-
-		await channel.consume(queue, async (message) => {
-			if (!message) {
-				return;
-			}
-
-			try {
-				const payload = JSON.parse(message.content.toString()) as T;
-				await handler(payload);
-				channel.ack(message);
-			} catch (error) {
-				this.logger.error('RabbitMQ message handling failed', error as Error);
-				channel.nack(message, false, false);
-			}
-		});
-	}
-
-	async consumeNotifications<T>(handler: ConsumerHandler<T>): Promise<void> {
-		await this.consume<T>(rabbitmqConfig.queue, handler);
-	}
+  consumeNotifications(handler: (payload: unknown) => Promise<void>) {
+    if (process.env.NOTIX_MODE === 'api')
+      return this.broker.start(() => Promise.resolve());
+    return this.broker.start(async (channel) => {
+      await channel.prefetch(10);
+      await channel.consume(
+        config.queue,
+        (message) => {
+          if (!message) {
+            void channel.close().catch(() => {});
+            return;
+          }
+          const processMessage = async () => {
+            try {
+              await handler(JSON.parse(message.content.toString()));
+            } catch (error) {
+              const attempt = Number(
+                message.properties.headers?.['x-notix-attempt'] ?? 0,
+              );
+              const delay = delays[attempt];
+              const retry =
+                delay &&
+                !(
+                  error instanceof BadRequestException ||
+                  error instanceof SyntaxError
+                );
+              const target = retry
+                ? retryQueue(delay)
+                : config.queue + '.failed';
+              this.logger.warn('Routing attempt ' + attempt + ' to ' + target);
+              await publishConfirmed(
+                channel,
+                target,
+                message.content,
+                attempt + 1,
+              );
+            }
+            channel.ack(message);
+          };
+          // Closing requeues outstanding deliveries if the failed copy was unconfirmed.
+          void processMessage().catch(() => channel.close().catch(() => {}));
+        },
+        { noAck: false },
+      );
+    });
+  }
 }

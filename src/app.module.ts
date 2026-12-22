@@ -20,7 +20,7 @@ const db = databaseConfig().database;
       password: db.password,
       database: db.name,
       autoLoadEntities: true,
-      synchronize: true,
+      synchronize: false,
     }),
     AuthModule,
     UserModule,

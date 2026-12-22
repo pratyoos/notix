@@ -1,7 +1,7 @@
 {
   "name": "notix",
   "version": "0.0.1",
-  "description": "",
+  "description": "RabbitMQ notification API and delivery worker",
   "author": "",
   "private": true,
   "license": "UNLICENSED",
@@ -17,7 +17,11 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "nest build && jest --config ./test/jest-e2e.json --runInBand",
+    "start:api": "NOTIX_MODE=api node dist/main.js",
+    "start:worker": "NOTIX_MODE=worker node dist/main.js",
+    "check": "tsc --noEmit && eslint src test && jest --runInBand",
+    "migrate": "node dist/migrate.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -26,16 +30,20 @@
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/typeorm": "^11.0.0",
+    "@types/nodemailer": "^7.0.12",
+    "@types/ws": "^8.18.2",
     "amqplib": "^0.10.4",
     "bcrypt": "^6.0.0",
     "dotenv": "^17.2.3",
     "ioredis": "^5.9.2",
+    "nodemailer": "^7.0.13",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.17.2",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "typeorm": "^0.3.28"
+    "typeorm": "^0.3.28",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
@@ -43,6 +51,7 @@
     "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.0.1",
+    "@types/amqplib": "0.10.7",
     "@types/bcrypt": "^6.0.0",
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
@@ -80,5 +89,6 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
-  }
+  },
+  "packageManager": "pnpm@12.30.1"
 }

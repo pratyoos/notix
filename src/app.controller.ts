@@ -5,17 +5,8 @@ import { RolesGuard } from './auth/guards/roles.guard';
 import { Roles } from './auth/decorators/roles.decorator';
 import { RateLimiterGuard } from './rate-limiter/rate-limiter.guard';
 
-declare global {
-  namespace Express {
-    interface Request {
-      user?: User | undefined;
-    }
-  }
-}
-
 @Controller()
 export class AppController {
-
   @UseGuards(RateLimiterGuard)
   @Get()
   getHello(): Record<string, string> {
