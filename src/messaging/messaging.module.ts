@@ -4,7 +4,7 @@ import { EventPublisher } from './publisher/event.publisher';
 import { EventConsumer } from './consumer/event.consumer';
 
 @Module({
-	providers: [RabbitmqConnection, EventPublisher, EventConsumer],
-	exports: [RabbitmqConnection, EventPublisher, EventConsumer],
+  providers: [RabbitmqConnection, EventPublisher, EventConsumer],
+  exports: [RabbitmqConnection, EventPublisher, EventConsumer],
 })
 export class MessagingModule {}

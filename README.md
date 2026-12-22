@@ -1,252 +1,62 @@
-# Notix: Notification System Backend
+# Notix
 
-An event-driven notification backend that queues delivery for email, SMS, and push notifications using NestJS, Redis, and RabbitMQ.
+Notix is a NestJS notification API and RabbitMQ worker. It delivers in-app notifications, SMTP email, Twilio SMS and ntfy push messages. PostgreSQL stores the inbox. Redis handles rate limits, unread counts and live updates across API instances.
 
-Built with NestJS and TypeORM, using Redis for caching/rate-limiting and RabbitMQ for message delivery.
+## Start locally
 
----
+Use Node 24, pnpm 12.30.1 and Docker Compose. Run these commands from the repository root. If you already have a .env file, merge the settings from .env.example.
 
-## Features
-
-- JWT authentication with role-based access
-- Rate limiting backed by Redis
-- Notification queueing via RabbitMQ
-- Modular architecture for easy scaling
-- PostgreSQL persistence with TypeORM
-
----
-
-## Notification Types
-
-| Type (EN) | Description |
-|-----------|-------------|
-| email     | Email notifications |
-| sms       | SMS notifications |
-| push      | Push notifications |
-
----
-
-## Queue Details
-
-- Broker: RabbitMQ
-- Queue: `notifications`
-- Delivery: Persistent messages
-
----
-
-## Tech Stack
-
-- Node.js 20+
-- NestJS 11
-- TypeORM
-- PostgreSQL
-- Redis
-- RabbitMQ
-
----
-
-## Run Locally
-
-### 1. Clone the repository
-```
-git clone https://github.com/pratyoos/notix.git
-cd notix
-```
-
-### 2. Install dependencies and run the app
-```
-pnpm install
+```sh
+pnpm install --frozen-lockfile
+cp -n .env.example .env
+# Set DB_PASSWORD in .env to the local POSTGRES_PASSWORD from compose.yaml before continuing.
+docker compose up -d --wait
+pnpm build
+pnpm migrate
 pnpm dev
 ```
 
+The default process runs the API and worker together. For separate processes, replace `pnpm dev` with `pnpm start:api` and `pnpm start:worker` in separate terminals. Run migrations once before starting either process.
 
-## API Endpoints
+## Send a notification
 
-Base URL: `http://localhost:3000`
+In another terminal, register a local account and sign in. The example uses Node to extract the access token.
 
-### Auth
-
-#### POST /auth/register
-
-Create a new user.
-
-Request body:
-```json
-{
-	"email": "user@example.com",
-	"password": "strong_password",
-	"role": "user"
-}
+```sh
+BASE=http://localhost:3000
+ACCOUNT='{"email":"demo@example.test","password":"local-demo-123"}'
+curl -fsS "$BASE/auth/register" -H 'Content-Type: application/json' -d "$ACCOUNT"
+TOKEN=$(curl -fsS "$BASE/auth/login" -H 'Content-Type: application/json' -d "$ACCOUNT" | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).access_token')
+curl -i "$BASE/notifications/send" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"title":"Welcome","message":"Your inbox is ready"}'
+curl -fsS "$BASE/notifications" -H "Authorization: Bearer $TOKEN"
 ```
 
-Response (200):
-```json
-{
-	"id": 1,
-	"email": "user@example.com",
-	"role": "user"
-}
-```
+A 202 response means RabbitMQ confirmed the publish. The inbox updates asynchronously. To try email with the first local account, add `"type":"email"` to the send body and open [Mailpit](http://localhost:28025). View queue depths in [RabbitMQ management](http://localhost:25674) with the local guest account.
 
-Possible errors:
-- 400 if required fields are missing
+## API
 
-#### POST /auth/login
+All notification routes require a bearer token. The authenticated account owns the inbox. Public registration grants only the user role.
 
-Authenticate a user and return a JWT.
+| Method | Route | Result |
+| --- | --- | --- |
+| POST | /auth/register | Register with email and password |
+| POST | /auth/login | Get a JWT |
+| POST | /notifications/send | Queue one message for yourself |
+| GET | /notifications | Latest 50 inbox entries |
+| GET | /notifications/unread-count | Unread count across the inbox |
+| PATCH | /notifications/:id/read | Mark one entry read, preserving the first read time |
+| WS | /notifications/live | Receive created and read events |
+| GET | /health | API liveness |
+| GET | /health/ready | Dependency checks, workers and queue depths |
 
-Request body:
-```json
-{
-	"email": "user@example.com",
-	"password": "strong_password",
-	"role": "user"
-}
-```
+Existing examples at /, /protected-hello and /admin-only remain available.
 
-Response (200):
-```json
-{
-	"access_token": "<jwt>"
-}
-```
+## Verify
 
-Possible errors:
-- 401 for invalid credentials
+Run `pnpm check` for TypeScript, lint and unit tests. With Compose running, use `pnpm test:e2e` for a build and integration tests. These start separate API and worker processes, use a temporary database and queues, and send test mail to Mailpit. They need local port 23177 available. Stop development infrastructure with `docker compose down`.
 
-### App
-
-#### GET /
-
-Health/hello endpoint. Rate-limited.
-
-Response (200):
-```json
-{
-	"message": "Hello World!"
-}
-```
-
-#### GET /protected-hello
-
-Protected endpoint. Requires `Authorization: Bearer <jwt>` and is rate-limited.
-
-Response (200):
-```json
-{
-	"message": "Hello authenticated user",
-	"user": {
-		"userId": 1,
-		"email": "user@example.com",
-		"role": "user"
-	}
-}
-```
-
-Possible errors:
-- 401 if token is missing/invalid
-- 429 if rate limit exceeded
-
-#### GET /admin-only
-
-Admin-only endpoint. Requires `Authorization: Bearer <jwt>` with role `admin` and is rate-limited.
-
-Response (200):
-```json
-{
-	"message": "Hello admin user",
-	"user": {
-		"userId": 1,
-		"email": "admin@example.com",
-		"role": "admin"
-	}
-}
-```
-
-Possible errors:
-- 401 if token is missing/invalid
-- 403 if role is not `admin`
-- 429 if rate limit exceeded
-
-### Notifications
-
-#### POST /notifications/send
-
-Queue a notification for delivery.
-
-Request body:
-```json
-{
-	"recipientId": "user-123",
-	"message": "Your order is ready",
-	"title": "Order Update",
-	"type": "push",
-	"metadata": {
-		"orderId": "ORD-001"
-	}
-}
-```
-
-Response (200):
-```json
-{
-	"status": "queued",
-	"data": {
-		"recipientId": "user-123",
-		"message": "Your order is ready",
-		"title": "Order Update",
-		"type": "push",
-		"metadata": {
-			"orderId": "ORD-001"
-		},
-		"sentAt": "2026-02-06T12:00:00.000Z"
-	}
-}
-```
-
-Notes:
-- `title`, `type`, and `metadata` are optional
-- `type` must be one of: `email`, `sms`, `push`
-
-## Project Structure
-```
-.
-├── src/                          # Application source code
-│   ├── auth/                     # Auth, guards, strategies
-│   ├── config/                   # Config providers
-│   ├── messaging/                # RabbitMQ connection, publisher, consumer
-│   ├── notification/             # Notification module
-│   ├── rate-limiter/             # Redis-backed rate limiting
-│   ├── redis/                    # Redis connection and cache service
-│   └── user/                     # User entity and service
-├── test/                         # e2e tests
-├── .env.example                  # Environment variables
-├── README.md                     # Project documentation
-├── package.json                  # Node dependencies
-└── tsconfig.json                 # TypeScript config
-```
----
-
-## Deployment
-
-This service can be deployed with any Node.js hosting provider.
-
-Steps:
-1. Push the repository to GitHub
-2. Provision PostgreSQL, Redis, and RabbitMQ
-3. Set environment variables from .env.example
-4. Build and start the service
-
----
-
-## Future Improvements
-
-- Add delivery workers for email/SMS/push
-- Add notification templates
-- Add delivery retry policies and DLQ
-- Add observability (metrics and tracing)
-
----
 
 ## Author
+
 Made with ❤️ by [Pratyoos](https://github.com/pratyoos)
