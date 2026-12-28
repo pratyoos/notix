@@ -1,41 +1,40 @@
+import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RateLimiterGuard } from '../rate-limiter/rate-limiter.guard';
-import { UseGuards, Body, Controller, Post } from '@nestjs/common';
 import { AuthService } from './auth.service';
+import { UserDto } from '../user/dto/user.dto';
+import { UserService } from '../user/user.service';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { LoginResponseDto } from './dto/auth-response.dto';
+import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
 
-interface AuthDto {
-  email: string;
-  password: string;
-  role: string;
-}
-
-interface RegisterResponse {
-  id: number;
-  email: string;
-  role: string;
-}
-
+@ApiTags('Auth')
 @UseGuards(RateLimiterGuard)
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly users: UserService,
+  ) {}
 
+  @ApiOperation({ summary: 'Create an account' })
   @Post('register')
-  async register(@Body() body: AuthDto): Promise<RegisterResponse> {
-    const user = await this.authService.register(
-      body.email,
-      body.password,
-      body.role ?? 'user',
-    );
-    return { id: user.id, email: user.email, role: user.role };
+  register(@Body() body: RegisterDto): Promise<UserDto> {
+    return this.authService.register(body);
   }
 
+  @ApiOperation({ summary: 'Get an access token' })
   @Post('login')
-  async login(@Body() body: AuthDto): Promise<{ access_token: string }> {
-    const user = await this.authService.validateUser(
-      body.email,
-      body.password,
-      body.role ?? 'user',
-    );
-    return this.authService.login(user);
+  login(@Body() body: LoginDto): Promise<LoginResponseDto> {
+    return this.authService.login(body);
+  }
+
+  @ApiOperation({ summary: 'Get your own account' })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  me(@Req() request: { user: { userId: number } }): Promise<UserDto> {
+    return this.users.getById(request.user.userId);
   }
 }

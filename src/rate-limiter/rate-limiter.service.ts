@@ -11,6 +11,8 @@ export interface RateLimitResult {
 @Injectable()
 export class RateLimiterService {
   private readonly defaultLimit = Number(process.env.RATE_LIMIT_MAX) || 5;
+  /** Applies to API key requests, counted per account. */
+  readonly apiLimit = Number(process.env.API_RATE_LIMIT_MAX) || 120;
   private readonly defaultWindow = Number(process.env.RATE_LIMIT_WINDOW) || 60;
 
   constructor(private readonly redisService: RedisService) {}

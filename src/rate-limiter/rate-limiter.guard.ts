@@ -14,6 +14,7 @@ interface AuthenticatedRequest extends Request {
   user?: {
     userId: number;
   };
+  apiOwnerId?: number;
 }
 
 @Injectable()
@@ -26,13 +27,16 @@ export class RateLimiterGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     try {
       const userId = request.user?.userId;
-      const ip =
-        request.ip ||
-        request.headers['x-forwarded-for']?.toString().split(',')[0] ||
-        'unknown';
-
-      const identifier = userId ? `user:${userId}` : `ip:${ip}`;
-      const result = await this.rateLimiterService.checkLimit(identifier);
+      const { apiOwnerId } = request;
+      const identifier = apiOwnerId
+        ? `api:${apiOwnerId}`
+        : userId
+          ? `user:${userId}`
+          : `ip:${request.ip ?? 'unknown'}`;
+      const result = await this.rateLimiterService.checkLimit(
+        identifier,
+        apiOwnerId ? this.rateLimiterService.apiLimit : undefined,
+      );
 
       if (!result.allowed) {
         this.logger.warn(
