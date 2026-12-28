@@ -1,4 +1,5 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
 import {
   RabbitmqConnection,
@@ -8,6 +9,7 @@ import {
 import { RedisService } from '../redis/redis.service';
 import config from '../config/rabbitmq.config';
 
+@ApiTags('Health')
 @Controller('health')
 export class HealthController {
   constructor(
@@ -15,10 +17,16 @@ export class HealthController {
     private readonly redis: RedisService,
     private readonly broker: RabbitmqConnection,
   ) {}
-  @Get() live() {
+
+  @ApiOperation({ summary: 'Check the API process' })
+  @Get()
+  live() {
     return { status: 'ok' };
   }
-  @Get('ready') async ready() {
+
+  @ApiOperation({ summary: 'Check dependencies, workers and queues' })
+  @Get('ready')
+  async ready() {
     try {
       const channel = this.broker.getChannel();
       await Promise.all([

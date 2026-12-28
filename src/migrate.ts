@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { DataSource } from 'typeorm';
 import databaseConfig from './config/database.config';
 import { NotificationSchema1797800000000 } from './migrations/notification-schema';
+import { ServiceSchema1798500000000 } from './migrations/service-schema';
 
 async function migrate() {
   const { host, port, username, password, database } =
@@ -13,7 +14,7 @@ async function migrate() {
     username,
     password,
     database,
-    migrations: [NotificationSchema1797800000000],
+    migrations: [NotificationSchema1797800000000, ServiceSchema1798500000000],
   });
   await db.initialize();
   try {

@@ -1,17 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '../redis/redis.service';
 export const topic = (process.env.DB_NAME || 'notix') + ':events';
+
+export type InboxChange =
+  | { event: 'created' | 'read' | 'unread' | 'deleted'; id: string }
+  | { event: 'read-all' };
+
 @Injectable()
 export class InboxEvents {
   constructor(private readonly redis: RedisService) {}
   private readonly logger = new Logger(InboxEvents.name);
-  async changed(userId: number, id: string, event: 'created' | 'read') {
+  async changed(userId: number, change: InboxChange) {
     const client = this.redis.getClient();
     try {
       await client
         .multi()
         .del('notix:unread:' + userId)
-        .publish(topic, JSON.stringify({ userId, id, event }))
+        .publish(topic, JSON.stringify({ userId, ...change }))
         .exec();
     } catch {
       this.logger.warn('Redis unavailable, inbox clients should refresh');
