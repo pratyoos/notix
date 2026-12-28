@@ -1,39 +1,47 @@
-import { BadRequestException } from '@nestjs/common';
+import { ApiHideProperty } from '@nestjs/swagger';
+import {
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
-export interface SendNotificationDto {
-  recipientId?: string | number;
+export const notificationTypes = ['in-app', 'email', 'sms', 'push'] as const;
+export type NotificationType = (typeof notificationTypes)[number];
+
+export class NotificationContent {
+  /** @example "Your inbox is ready" */
+  @IsString()
+  @Matches(/\S/, { message: 'message must not be blank' })
+  @MaxLength(4000)
   message: string;
+
+  /**
+   * Single line. Used as the email subject.
+   * @example Welcome
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[^\r\n]*$/, { message: 'title must be a single line' })
+  @MaxLength(200)
   title?: string;
-  type?: 'in-app' | 'email' | 'sms' | 'push';
+
+  /** Delivery channel. Defaults to in-app. */
+  @IsOptional()
+  @IsIn(notificationTypes)
+  type?: NotificationType;
+
+  /** Any JSON object. Stored with the inbox entry. */
+  @IsOptional()
+  @IsObject()
   metadata?: Record<string, unknown>;
 }
 
-export interface NotificationEvent extends SendNotificationDto {
-  id: string;
-  recipientId: number;
-  sentAt: string;
-}
-
-export function validateBody(body: SendNotificationDto) {
-  if (
-    !body ||
-    typeof body.message !== 'string' ||
-    !body.message.trim() ||
-    body.message.length > 4000 ||
-    (body.title !== undefined &&
-      (typeof body.title !== 'string' ||
-        /[\r\n]/.test(body.title) ||
-        body.title.length > 200)) ||
-    (body.metadata !== undefined &&
-      (!body.metadata ||
-        typeof body.metadata !== 'object' ||
-        Array.isArray(body.metadata)))
-  ) {
-    throw new BadRequestException('Invalid notification content');
-  }
-  if (
-    body.type !== undefined &&
-    !['in-app', 'email', 'sms', 'push'].includes(body.type)
-  )
-    throw new BadRequestException('Unsupported notification type');
+export class SendNotificationDto extends NotificationContent {
+  /** Optional. Must match your own account ID when set. */
+  @ApiHideProperty()
+  @IsOptional()
+  recipientId?: string | number;
 }

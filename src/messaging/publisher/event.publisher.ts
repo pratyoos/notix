@@ -2,7 +2,7 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { ConfirmChannel } from 'amqplib';
 import config from '../../config/rabbitmq.config';
 import { RabbitmqConnection } from '../rabbitmq.connection';
-import type { NotificationEvent } from '../../notification/dto/send-notification.dto';
+import type { NotificationEvent } from '../../notification/dto/notification-event.dto';
 
 export function publishConfirmed(
   channel: ConfirmChannel,
@@ -28,7 +28,9 @@ export function publishConfirmed(
 export class EventPublisher {
   constructor(private readonly broker: RabbitmqConnection) {}
 
-  async publishNotification(payload: NotificationEvent) {
+  async publishNotification(
+    payload: NotificationEvent | { messageId: string },
+  ) {
     try {
       await publishConfirmed(
         this.broker.getChannel(),

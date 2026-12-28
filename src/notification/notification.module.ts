@@ -22,6 +22,6 @@ import { MessagingModule } from '../messaging/messaging.module';
   ],
   controllers: [HealthController, NotificationController],
   providers: [DeliveryService, InboxEvents, LiveService, NotificationService],
-  exports: [NotificationService],
+  exports: [DeliveryService, NotificationService],
 })
 export class NotificationModule {}

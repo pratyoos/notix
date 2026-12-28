@@ -8,7 +8,11 @@ export class EventConsumer {
   private readonly logger = new Logger(EventConsumer.name);
   constructor(private readonly broker: RabbitmqConnection) {}
 
-  consumeNotifications(handler: (payload: unknown) => Promise<void>) {
+  /** `onFailed` runs once a message will not be retried again. */
+  consumeNotifications(
+    handler: (payload: unknown) => Promise<void>,
+    onFailed: (payload: unknown, reason: unknown) => Promise<void>,
+  ) {
     if (process.env.NOTIX_MODE === 'api')
       return this.broker.start(() => Promise.resolve());
     return this.broker.start(async (channel) => {
@@ -21,8 +25,10 @@ export class EventConsumer {
             return;
           }
           const processMessage = async () => {
+            let payload: unknown;
             try {
-              await handler(JSON.parse(message.content.toString()));
+              payload = JSON.parse(message.content.toString());
+              await handler(payload);
             } catch (error) {
               const attempt = Number(
                 message.properties.headers?.['x-notix-attempt'] ?? 0,
@@ -38,6 +44,7 @@ export class EventConsumer {
                 ? retryQueue(delay)
                 : config.queue + '.failed';
               this.logger.warn('Routing attempt ' + attempt + ' to ' + target);
+              if (!retry) await onFailed(payload, error);
               await publishConfirmed(
                 channel,
                 target,
