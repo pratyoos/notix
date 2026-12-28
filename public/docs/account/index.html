@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Account inbox and admin: Notix</title>
+    <meta name="description" content="How to sign in, send notifications, read the inbox and receive live events with Notix." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/site.js" defer></script>
+  </head>
+  <body>
+    <div class="top">
+      <header class="bar wrap">
+        <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="" />Notix</a>
+        <nav aria-label="Main">
+          <a href="/docs/">Guide</a>
+          <a href="/reference">API reference</a>
+          <a href="https://github.com/pratyoos">GitHub</a>
+        </nav>
+      </header>
+    </div>
+    <div class="guide wrap">
+      <nav aria-label="On this page">
+        <a href="/docs/">Back to the main guide</a>
+        <a href="#start">Quick start</a>
+        <a href="#auth">Authentication</a>
+        <a href="#send">Send</a>
+        <a href="#channels">Channels</a>
+        <a href="#inbox">Inbox</a>
+        <a href="#live">Live events</a>
+        <a href="#admin">Admin</a>
+        <a href="#errors">Errors and limits</a>
+        <a href="#endpoints">All endpoints</a>
+      </nav>
+      <main>
+        <h1>Account inbox and admin</h1>
+        <p>Every Notix account has its own inbox. This page covers that inbox, its live events and the admin endpoints. To notify your own users, follow the <a href="/docs/">main guide</a>. To try requests in the browser, use the <a href="/reference">API reference</a>.</p>
+
+        <section id="start">
+          <h2>Quick start</h2>
+          <h3>1. Create an account</h3>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl http://localhost:3000/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","password":"change-this-password"}'</code></pre></div>
+          <h3>2. Sign in</h3>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl http://localhost:3000/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","password":"change-this-password"}'</code></pre></div>
+          <p>Copy <code>access_token</code> from the response and save it in your terminal:</p>
+          <div class="sample" data-copy><pre tabindex="0"><code>TOKEN='paste-your-token-here'</code></pre></div>
+          <h3>3. Send a notification</h3>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl http://localhost:3000/notifications/send \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Welcome","message":"Your inbox is ready"}'</code></pre></div>
+          <h3>4. Read your inbox</h3>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl http://localhost:3000/notifications \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+        </section>
+
+        <section id="auth">
+          <h2>Authentication</h2>
+          <p>Every <code>/notifications</code> endpoint needs the token from <code>/auth/login</code> in this header:</p>
+          <div class="sample"><pre tabindex="0"><code>Authorization: Bearer &lt;access_token&gt;</code></pre></div>
+          <p>Tokens last one hour unless the server operator has changed that. When one expires you get a 401, so sign in again. Passwords need at least 8 characters and can be up to 72 bytes long.</p>
+        </section>
+
+        <section id="send">
+          <h2>Send a notification</h2>
+          <p><code>POST /notifications/send</code> sends to your own account. Only <a href="#admin">admins</a> can send to other accounts.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Request fields">
+            <table>
+              <thead><tr><th>Field</th><th>Required</th><th>Details</th></tr></thead>
+              <tbody>
+                <tr><td><code>message</code></td><td>Yes</td><td>Up to 4,000 characters</td></tr>
+                <tr><td><code>title</code></td><td>No</td><td>One line, up to 200 characters. Becomes the email subject. Not included in SMS.</td></tr>
+                <tr><td><code>type</code></td><td>No</td><td><code>in-app</code> (default), <code>email</code>, <code>sms</code> or <code>push</code></td></tr>
+                <tr><td><code>metadata</code></td><td>No</td><td>Any JSON object. Saved with the inbox entry, not sent to email, SMS or push.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>The response is <code>202 Accepted</code>. The message is safely queued, but may not be delivered yet.</p>
+          <div class="sample"><pre tabindex="0"><code>{
+  "status": "queued",
+  "data": {
+    "id": "7b0c7a52-6d0e-4b63-9f0a-0d6f3c1f2a11",
+    "recipientId": 1,
+    "message": "Your inbox is ready",
+    "title": "Welcome",
+    "type": "in-app",
+    "sentAt": "2026-01-15T09:30:00.000Z"
+  }
+}</code></pre></div>
+        </section>
+
+        <section id="channels">
+          <h2>Channels</h2>
+          <p>In-app always works. Email, SMS and push need a provider and a destination for your account, both set by the server operator. Without them you get a 400 with <code>Channel unavailable for this user</code>.</p>
+          <p>If a provider is temporarily down, Notix retries after 5 seconds, 30 seconds and 3 minutes. If every attempt fails, or the provider rejects the message, it won't appear in your inbox. The operator can find it in the failed queue.</p>
+          <p>In rare cases, such as a crash during delivery, an email, SMS or push message can arrive twice.</p>
+        </section>
+
+        <section id="inbox">
+          <h2>Inbox</h2>
+          <p><code>GET /notifications</code> returns one page of entries in <code>items</code>, newest first, with the <code>total</code> number of matches. An entry is unread while <code>readAt</code> is <code>null</code>.</p>
+          <h3>Filter and page</h3>
+          <p>Add any of these to the URL. Filters combine, so an entry has to match all of them.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Inbox filters">
+            <table>
+              <thead><tr><th>Parameter</th><th>Details</th></tr></thead>
+              <tbody>
+                <tr><td><code>type</code></td><td><code>in-app</code>, <code>email</code>, <code>sms</code> or <code>push</code></td></tr>
+                <tr><td><code>status</code></td><td><code>read</code> or <code>unread</code></td></tr>
+                <tr><td><code>search</code></td><td>Text in the title or message, ignoring case</td></tr>
+                <tr><td><code>from</code></td><td>Sent at or after this time, such as <code>2026-01-15T09:00:00Z</code></td></tr>
+                <tr><td><code>to</code></td><td>Sent before this time</td></tr>
+                <tr><td><code>order</code></td><td><code>desc</code> (default, newest first) or <code>asc</code></td></tr>
+                <tr><td><code>page</code></td><td>Starts at 1</td></tr>
+                <tr><td><code>limit</code></td><td>Entries per page: 20 by default, up to 100</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl "http://localhost:3000/notifications?type=email&amp;status=unread&amp;limit=10" \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+          <h3>Count unread entries</h3>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl http://localhost:3000/notifications/unread-count \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+          <h3>Mark an entry read</h3>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl -X PATCH http://localhost:3000/notifications/NOTIFICATION_ID/read \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+          <p>Marking the same entry again is safe and keeps the original read time. Use <code>/unread</code> instead of <code>/read</code> to undo it.</p>
+          <h3>Mark everything read</h3>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl -X PATCH http://localhost:3000/notifications/read-all \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+          <h3>Delete an entry</h3>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl -X DELETE http://localhost:3000/notifications/NOTIFICATION_ID \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+          <p>This can't be undone.</p>
+        </section>
+
+        <section id="live">
+          <h2>Live events</h2>
+          <p>Open a WebSocket and send your token as the first message within 5 seconds. The server replies with <code>ready</code>, then sends an event whenever your inbox changes.</p>
+          <div class="sample" data-copy><pre tabindex="0"><code>const socket = new WebSocket('ws://localhost:3000/notifications/live');
+
+socket.onopen = () =&gt; socket.send(token);
+socket.onmessage = ({ data }) =&gt; {
+  const { event, id } = JSON.parse(data);
+  // "ready", "created", "read", "unread", "deleted" or "read-all"
+  if (event !== 'ready') refreshInbox();
+};</code></pre></div>
+          <p>Events carry the entry's ID, not its content (<code>read-all</code> has no ID), so fetch the inbox when one arrives. Events aren't replayed: fetch it again after reconnecting too. The connection closes when your token expires.</p>
+        </section>
+
+        <section id="admin">
+          <h2>Admin</h2>
+          <p>Accounts with the <code>admin</code> role can list accounts, send to any of them and set daily limits. The server operator grants the role. Sign in again afterwards to get a token that includes it.</p>
+          <div class="sample" data-copy><pre tabindex="0"><code>curl http://localhost:3000/admin/notifications/send \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"recipientId":2,"title":"Maintenance","message":"Back at 10:00"}'</code></pre></div>
+          <h3>Turn on email, SMS and push for a developer</h3>
+          <p>This sets how many messages the account can send per day through the <code>/v1</code> API. Use 0 to turn those channels off.</p>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl -X PATCH http://localhost:3000/admin/users/2 \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"dailyLimit":100}'</code></pre></div>
+          <p><code>GET /admin/users</code> takes <code>role</code>, <code>search</code> (part of an email address), <code>page</code> and <code>limit</code>.</p>
+        </section>
+
+        <section id="errors">
+          <h2>Errors and limits</h2>
+          <p>Errors are JSON with <code>statusCode</code> and <code>message</code>. For validation errors, <code>message</code> is a list.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Error codes">
+            <table>
+              <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+              <tbody>
+                <tr><td>400</td><td>A field is invalid or unknown, or the channel isn't set up for you</td></tr>
+                <tr><td>401</td><td>Wrong email or password, or a missing or expired token</td></tr>
+                <tr><td>403</td><td>You need the admin role, or <code>recipientId</code> isn't your own account</td></tr>
+                <tr><td>404</td><td>No such entry in your inbox, or no such account</td></tr>
+                <tr><td>409</td><td>The email is already registered</td></tr>
+                <tr><td>429</td><td>Too many requests. The message gives the limit and the time window.</td></tr>
+                <tr><td>503</td><td>A service Notix depends on is unavailable. Try again shortly.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Limits apply per IP address for the <code>/auth</code> endpoints, and per account for sending.</p>
+        </section>
+
+        <section id="endpoints">
+          <h2>All endpoints</h2>
+          <div class="scroll" tabindex="0" role="region" aria-label="Endpoints">
+            <table>
+              <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
+              <tbody>
+                <tr><td><code>POST /auth/register</code></td><td>Create an account</td></tr>
+                <tr><td><code>POST /auth/login</code></td><td>Get an access token</td></tr>
+                <tr><td><code>GET /auth/me</code></td><td>Get your own account</td></tr>
+                <tr><td><code>POST /notifications/send</code></td><td>Queue a notification</td></tr>
+                <tr><td><code>GET /notifications</code></td><td>List and filter your inbox</td></tr>
+                <tr><td><code>GET /notifications/:id</code></td><td>Get one entry</td></tr>
+                <tr><td><code>GET /notifications/unread-count</code></td><td>Count unread entries</td></tr>
+                <tr><td><code>PATCH /notifications/:id/read</code></td><td>Mark an entry read</td></tr>
+                <tr><td><code>PATCH /notifications/:id/unread</code></td><td>Mark an entry unread</td></tr>
+                <tr><td><code>PATCH /notifications/read-all</code></td><td>Mark every entry read</td></tr>
+                <tr><td><code>DELETE /notifications/:id</code></td><td>Delete an entry</td></tr>
+                <tr><td><code>WS /notifications/live</code></td><td>Receive live events</td></tr>
+                <tr><td><code>GET /admin/users</code></td><td>List and filter accounts (admin)</td></tr>
+                <tr><td><code>PATCH /admin/users/:id</code></td><td>Set a daily limit (admin)</td></tr>
+                <tr><td><code>POST /admin/notifications/send</code></td><td>Send to any account (admin)</td></tr>
+                <tr><td><code>GET /health</code></td><td>Check that the API is running</td></tr>
+                <tr><td><code>GET /health/ready</code></td><td>Check dependencies, workers and queues</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>You can import <a href="/openapi.json">openapi.json</a> into Postman or a client generator.</p>
+        </section>
+      </main>
+    </div>
+    <footer><div class="bar wrap"><span>Made by <a href="https://github.com/pratyoos">Pratyoos</a></span></div></footer>
+  </body>
+</html>

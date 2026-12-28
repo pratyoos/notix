@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notix: notification API</title>
+    <meta name="description" content="Add in-app, email, SMS and push notifications to your app with one API." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/site.js" defer></script>
+  </head>
+  <body>
+    <div class="hero">
+      <header class="bar wrap">
+        <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="" />Notix</a>
+        <nav aria-label="Main">
+          <a href="/docs/">Guide</a>
+          <a href="/reference">API reference</a>
+          <a href="https://github.com/pratyoos">GitHub</a>
+        </nav>
+      </header>
+      <div class="hero-grid wrap">
+        <div>
+          <h1>Add notifications to your app with one API.</h1>
+          <p>Reach your users in-app or by email, SMS and push. Notix queues each message, retries when a provider is down and tells you whether it was delivered.</p>
+          <div class="actions">
+            <a class="button main" href="/docs/">Get started</a>
+            <a class="button" href="/reference">Browse the API</a>
+          </div>
+        </div>
+        <div>
+          <div class="sample"><pre tabindex="0"><code>POST /v1/messages
+X-API-Key: &lt;your key&gt;
+
+{
+  "recipient": "customer-42",
+  "type": "push",
+  "title": "Order shipped",
+  "message": "It arrives on Friday"
+}
+</code></pre></div>
+          <div class="received">
+            <img src="/favicon.svg" width="38" height="38" alt="" />
+            <div><strong>Order shipped</strong><span>It arrives on Friday</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <main class="wrap">
+      <section class="section">
+        <h2>Set up in three steps</h2>
+        <ol class="path three">
+          <li><h3>Get an API key</h3><p>Create an account and a key. Your recipients and messages are separate from everyone else's.</p></li>
+          <li><h3>Save your users</h3><p>Add each person under the ID your app already uses, with their email or phone number.</p></li>
+          <li><h3>Send</h3><p>Make one request from your server, in any language. Change <code>type</code> to change the channel.</p></li>
+        </ol>
+        <p class="after"><a href="/docs/#start">Follow the quick start</a></p>
+      </section>
+
+      <section class="section">
+        <h2>What happens after you send</h2>
+        <ol class="path">
+          <li><h3>Accepted</h3><p>The API checks the request and answers 202 once RabbitMQ has confirmed the message.</p></li>
+          <li><h3>Delivered</h3><p>A worker takes it from the queue and passes it to the channel you chose.</p></li>
+          <li><h3>Retried if needed</h3><p>After a temporary failure it tries again in 5 seconds, 30 seconds, then 3 minutes.</p></li>
+          <li><h3>Reported</h3><p>Each message is marked delivered or failed, with the reason, so you can check it at any time.</p></li>
+        </ol>
+      </section>
+
+      <section class="section">
+        <h2>Channels</h2>
+        <div class="scroll" tabindex="0" role="region" aria-label="Channels">
+          <table>
+            <thead><tr><th>Channel</th><th><code>type</code></th><th>Delivered through</th></tr></thead>
+            <tbody>
+              <tr><td>In-app</td><td><code>in-app</code></td><td>Your own app, which reads the messages from Notix</td></tr>
+              <tr><td>Email</td><td><code>email</code></td><td>Any SMTP server</td></tr>
+              <tr><td>SMS</td><td><code>sms</code></td><td>Twilio</td></tr>
+              <tr><td>Push</td><td><code>push</code></td><td>ntfy</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>In-app works as soon as you have a key. Email, SMS and push are turned on for each account by the server operator, to keep spam out. <a href="/docs/#channels">See how channels work</a>.</p>
+      </section>
+    </main>
+
+    <footer><div class="bar wrap"><span>Made by <a href="https://github.com/pratyoos">Pratyoos</a></span></div></footer>
+  </body>
+</html>

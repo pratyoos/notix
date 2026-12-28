@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Guide: Notix</title>
+    <meta name="description" content="How to send notifications to your own users with the Notix API." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/site.js" defer></script>
+  </head>
+  <body>
+    <div class="top">
+      <header class="bar wrap">
+        <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="" />Notix</a>
+        <nav aria-label="Main">
+          <a href="/docs/" aria-current="page">Guide</a>
+          <a href="/reference">API reference</a>
+          <a href="https://github.com/pratyoos">GitHub</a>
+        </nav>
+      </header>
+    </div>
+    <div class="guide wrap">
+      <nav aria-label="On this page">
+        <a href="#how">How it works</a>
+        <a href="#start">Quick start</a>
+        <a href="#code">Send from your code</a>
+        <a href="#keys">API keys</a>
+        <a href="#recipients">Recipients</a>
+        <a href="#channels">Messages and channels</a>
+        <a href="#in-app">In-app messages</a>
+        <a href="#status">Track delivery</a>
+        <a href="#errors">Errors and limits</a>
+        <a href="#endpoints">All endpoints</a>
+        <a href="/docs/account/">Account inbox and admin</a>
+      </nav>
+      <main>
+        <h1>Add notifications to your app</h1>
+        <p>Use Notix as a service: create a key, save your users and send them in-app, email, SMS and push messages from your own code.</p>
+
+        <section id="how">
+          <h2>How it works</h2>
+          <p>You run an app and want to notify the people who use it. Notix handles the queueing, retries and delivery.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Terms">
+            <table>
+              <thead><tr><th>Term</th><th>What it means</th></tr></thead>
+              <tbody>
+                <tr><td>Account</td><td>You, the developer. Your data is separate from every other account.</td></tr>
+                <tr><td>API key</td><td>Lets your server use Notix as your account.</td></tr>
+                <tr><td>Recipient</td><td>One of your users, saved under the ID you already use for them.</td></tr>
+                <tr><td>Message</td><td>One notification to one recipient, through one channel.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="start">
+          <h2>Quick start</h2>
+          <p>Six steps in your terminal. You only do the first three once.</p>
+          <h3>1. Create an account</h3>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl http://localhost:3000/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","password":"change-this-password"}'</code></pre></div>
+          <h3>2. Sign in</h3>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl http://localhost:3000/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","password":"change-this-password"}'</code></pre></div>
+          <p>Copy <code>access_token</code> from the response:</p>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>TOKEN='paste-your-token-here'</code></pre></div>
+          <h3>3. Create an API key</h3>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl http://localhost:3000/api-keys \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"my-app"}'</code></pre></div>
+          <p>Copy <code>key</code> from the response. It is only shown once.</p>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>NOTIX_KEY='paste-your-key-here'</code></pre></div>
+          <h3>4. Save a recipient</h3>
+          <p>Use your own user ID in the URL. Here it is <code>customer-42</code>.</p>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl -X PUT http://localhost:3000/v1/recipients/customer-42 \
+  -H "X-API-Key: $NOTIX_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"sam@example.com"}'</code></pre></div>
+          <h3>5. Send a message</h3>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl http://localhost:3000/v1/messages \
+  -H "X-API-Key: $NOTIX_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"recipient":"customer-42","title":"Order shipped","message":"It arrives on Friday"}'</code></pre></div>
+          <h3>6. Check that it arrived</h3>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl "http://localhost:3000/v1/messages?recipient=customer-42" \
+  -H "X-API-Key: $NOTIX_KEY"</code></pre></div>
+          <p>The message should show <code>"status": "delivered"</code>. This one is an in-app message, so your app is what <a href="#in-app">shows it</a>.</p>
+        </section>
+
+        <section id="code">
+          <h2>Send from your code</h2>
+          <p>Call Notix from your server, with the key in an environment variable called <code>NOTIX_KEY</code>.</p>
+          <h3>JavaScript (Node 18 or later)</h3>
+          <div class="sample" data-copy data-lang="js"><pre tabindex="0"><code>const response = await fetch('http://localhost:3000/v1/messages', {
+  method: 'POST',
+  headers: {
+    'X-API-Key': process.env.NOTIX_KEY,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    recipient: 'customer-42',
+    title: 'Order shipped',
+    message: 'It arrives on Friday',
+  }),
+});
+if (!response.ok) throw new Error(await response.text());
+const { id, status } = await response.json();
+console.log(id, status);</code></pre></div>
+          <h3>Python (with the requests package)</h3>
+          <div class="sample" data-copy data-lang="py"><pre tabindex="0"><code>import os
+import requests
+
+response = requests.post(
+    "http://localhost:3000/v1/messages",
+    headers={"X-API-Key": os.environ["NOTIX_KEY"]},
+    json={
+        "recipient": "customer-42",
+        "title": "Order shipped",
+        "message": "It arrives on Friday",
+    },
+    timeout=10,
+)
+response.raise_for_status()
+print(response.json()["id"])</code></pre></div>
+          <p>If a request times out, the message may still have been accepted. Check <code>GET /v1/messages</code> before sending it again, or your user could get it twice.</p>
+        </section>
+
+        <section id="keys">
+          <h2>API keys</h2>
+          <p>Send the key in the <code>X-API-Key</code> header on every <code>/v1</code> request. The login token only manages your account and keys.</p>
+          <p><strong>Keep keys on your server.</strong> Never put one in a website, a mobile app or a public repository: anyone who has it can read your recipients and send as you.</p>
+          <p>To replace a key, create a new one, switch your app to it, then delete the old one. Deleted keys stop working immediately. You can have up to 10.</p>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl http://localhost:3000/api-keys \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl -X DELETE http://localhost:3000/api-keys/KEY_ID \
+  -H "Authorization: Bearer $TOKEN"</code></pre></div>
+        </section>
+
+        <section id="recipients">
+          <h2>Recipients</h2>
+          <p>Save each user before you send to them. <code>PUT</code> creates the recipient, or replaces the contact details if they exist. Leaving out a field clears it.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Recipient fields">
+            <table>
+              <thead><tr><th>Field</th><th>Details</th></tr></thead>
+              <tbody>
+                <tr><td>ID in the URL</td><td>Your ID for the user: letters, numbers and <code>_ . @ : -</code>, up to 128 characters</td></tr>
+                <tr><td><code>email</code></td><td>Needed for email</td></tr>
+                <tr><td><code>phone</code></td><td>Needed for SMS. International format, such as <code>+12025550100</code></td></tr>
+                <tr><td><code>pushTopic</code></td><td>Created by Notix and returned to you. Needed for push.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Deleting a recipient also deletes all their messages. Do this when a user asks you to remove their data.</p>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl -X DELETE http://localhost:3000/v1/recipients/customer-42 \
+  -H "X-API-Key: $NOTIX_KEY"</code></pre></div>
+        </section>
+
+        <section id="channels">
+          <h2>Messages and channels</h2>
+          <div class="scroll" tabindex="0" role="region" aria-label="Message fields">
+            <table>
+              <thead><tr><th>Field</th><th>Required</th><th>Details</th></tr></thead>
+              <tbody>
+                <tr><td><code>recipient</code></td><td>Yes</td><td>The ID you saved</td></tr>
+                <tr><td><code>message</code></td><td>Yes</td><td>Up to 4,000 characters of plain text</td></tr>
+                <tr><td><code>type</code></td><td>No</td><td><code>in-app</code> (default), <code>email</code>, <code>sms</code> or <code>push</code></td></tr>
+                <tr><td><code>title</code></td><td>No</td><td>One line, up to 200 characters. Becomes the email subject. Not included in SMS.</td></tr>
+                <tr><td><code>metadata</code></td><td>No</td><td>Any JSON object, such as an order ID. Only you see it.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="scroll" tabindex="0" role="region" aria-label="Channels">
+            <table>
+              <thead><tr><th>Channel</th><th>What you need</th></tr></thead>
+              <tbody>
+                <tr><td>In-app</td><td>Nothing extra. Your app shows the message.</td></tr>
+                <tr><td>Email</td><td>A daily limit, and the recipient's email address</td></tr>
+                <tr><td>SMS</td><td>A daily limit, and the recipient's phone number</td></tr>
+                <tr><td>Push</td><td>A daily limit, and the recipient subscribed to their <code>pushTopic</code> in the ntfy app</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Turning on email, SMS and push</h3>
+          <p>New accounts start with a daily limit of 0, so only in-app works. This prevents spam. Ask the person who runs this server to raise your limit, then check it here:</p>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl http://localhost:3000/v1/usage \
+  -H "X-API-Key: $NOTIX_KEY"</code></pre></div>
+          <p>The limit covers email, SMS and push together, and resets at midnight UTC. In-app messages don't count. Email and SMS come from the server's address and number, not yours, so say who you are in the message. Only message people who agreed to it.</p>
+        </section>
+
+        <section id="in-app">
+          <h2>Show in-app messages</h2>
+          <p>Notix stores in-app messages, and your app displays them. Because your key has to stay secret, the browser asks your server and your server asks Notix.</p>
+          <ol>
+            <li>Your server checks who is signed in.</li>
+            <li>It fetches that user's unread messages:</li>
+          </ol>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl "http://localhost:3000/v1/messages?recipient=customer-42&amp;type=in-app&amp;read=false" \
+  -H "X-API-Key: $NOTIX_KEY"</code></pre></div>
+          <p>When the user opens one, your server marks it read:</p>
+          <div class="sample" data-copy data-lang="sh"><pre tabindex="0"><code>curl -X PATCH http://localhost:3000/v1/messages/MESSAGE_ID/read \
+  -H "X-API-Key: $NOTIX_KEY"</code></pre></div>
+        </section>
+
+        <section id="status">
+          <h2>Track delivery</h2>
+          <p>Sending returns <code>202</code> with an <code>id</code> straight away. Use <code>GET /v1/messages/:id</code> to see what happened next.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Statuses">
+            <table>
+              <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+              <tbody>
+                <tr><td><code>queued</code></td><td>Waiting, or being retried after a temporary failure (after 5 seconds, 30 seconds and 3 minutes)</td></tr>
+                <tr><td><code>delivered</code></td><td>Stored for in-app, or accepted by the email, SMS or push provider. It doesn't prove the person saw it.</td></tr>
+                <tr><td><code>failed</code></td><td>Notix gave up. <code>error</code> says why.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>In rare cases, such as a crash during delivery, an email, SMS or push message can arrive twice.</p>
+          <h3>Find messages</h3>
+          <p><code>GET /v1/messages</code> takes these filters. An entry has to match all of them.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Message filters">
+            <table>
+              <thead><tr><th>Parameter</th><th>Details</th></tr></thead>
+              <tbody>
+                <tr><td><code>recipient</code></td><td>Your ID for the user</td></tr>
+                <tr><td><code>type</code></td><td>The channel</td></tr>
+                <tr><td><code>status</code></td><td><code>queued</code>, <code>delivered</code> or <code>failed</code></td></tr>
+                <tr><td><code>read</code></td><td><code>true</code> or <code>false</code></td></tr>
+                <tr><td><code>from</code>, <code>to</code></td><td>Time created, such as <code>2026-01-15T09:00:00Z</code></td></tr>
+                <tr><td><code>page</code>, <code>limit</code></td><td>20 per page by default, up to 100</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="errors">
+          <h2>Errors and limits</h2>
+          <p>Errors are JSON with <code>statusCode</code> and <code>message</code>. For validation errors, <code>message</code> is a list.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Error codes">
+            <table>
+              <thead><tr><th>Status</th><th>Meaning</th><th>What to do</th></tr></thead>
+              <tbody>
+                <tr><td>400</td><td>A field is invalid, the recipient has no address for that channel, or the server hasn't set the channel up</td><td>Read <code>message</code> and fix the request</td></tr>
+                <tr><td>401</td><td>The key is missing, wrong or deleted</td><td>Check the <code>X-API-Key</code> header</td></tr>
+                <tr><td>403</td><td>Email, SMS and push are off for your account</td><td>Ask for a daily limit</td></tr>
+                <tr><td>404</td><td>No such recipient or message in your account</td><td>Save the recipient first</td></tr>
+                <tr><td>429</td><td>Too many requests, or the daily limit is used up</td><td>Read <code>message</code>, then wait</td></tr>
+                <tr><td>503</td><td>Notix is temporarily unavailable</td><td>Try again with a growing delay</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Each account can make 120 <code>/v1</code> requests per minute, unless the server operator has changed that. All your keys share it.</p>
+        </section>
+
+        <section id="endpoints">
+          <h2>All endpoints</h2>
+          <p>You can try these in the <a href="/reference">API reference</a>, or import <a href="/openapi.json">openapi.json</a> into Postman.</p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Endpoints">
+            <table>
+              <thead><tr><th>Endpoint</th><th>Sign in with</th><th>Purpose</th></tr></thead>
+              <tbody>
+                <tr><td><code>POST /auth/register</code></td><td>Nothing</td><td>Create an account</td></tr>
+                <tr><td><code>POST /auth/login</code></td><td>Nothing</td><td>Get a login token</td></tr>
+                <tr><td><code>GET /auth/me</code></td><td>Token</td><td>See your account</td></tr>
+                <tr><td><code>POST /api-keys</code></td><td>Token</td><td>Create a key</td></tr>
+                <tr><td><code>GET /api-keys</code></td><td>Token</td><td>List your keys</td></tr>
+                <tr><td><code>DELETE /api-keys/:id</code></td><td>Token</td><td>Delete a key</td></tr>
+                <tr><td><code>PUT /v1/recipients/:id</code></td><td>API key</td><td>Create or replace a recipient</td></tr>
+                <tr><td><code>GET /v1/recipients</code></td><td>API key</td><td>List and search recipients</td></tr>
+                <tr><td><code>GET /v1/recipients/:id</code></td><td>API key</td><td>Get one recipient</td></tr>
+                <tr><td><code>DELETE /v1/recipients/:id</code></td><td>API key</td><td>Delete a recipient and their messages</td></tr>
+                <tr><td><code>POST /v1/messages</code></td><td>API key</td><td>Send a message</td></tr>
+                <tr><td><code>GET /v1/messages</code></td><td>API key</td><td>List and filter messages</td></tr>
+                <tr><td><code>GET /v1/messages/:id</code></td><td>API key</td><td>Get a message and its status</td></tr>
+                <tr><td><code>PATCH /v1/messages/:id/read</code></td><td>API key</td><td>Mark a message read</td></tr>
+                <tr><td><code>GET /v1/usage</code></td><td>API key</td><td>See today's usage and limit</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Your account also has its own inbox, with live events. That is covered in <a href="/docs/account/">Account inbox and admin</a>.</p>
+        </section>
+      </main>
+    </div>
+    <footer><div class="bar wrap"><span>Made by <a href="https://github.com/pratyoos">Pratyoos</a></span></div></footer>
+  </body>
+</html>
