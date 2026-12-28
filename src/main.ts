@@ -1,9 +1,10 @@
 import 'dotenv/config';
-import { LiveService } from './notification/live.service';
-import type { Server } from 'node:http';
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
 import { Logger } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
+import { LiveService } from './notification/live.service';
 
 async function bootstrap(): Promise<void> {
   if (process.env.NOTIX_MODE === 'worker') {
@@ -11,20 +12,19 @@ async function bootstrap(): Promise<void> {
     worker.enableShutdownHooks();
     return;
   }
-  const app = await NestFactory.create(AppModule);
-  app.enableShutdownHooks();
-  const port = process.env.PORT ?? 3000;
-  const logger = new Logger('Bootstrap');
 
-  try {
-    await app.init();
-    app.get(LiveService).attach(app.getHttpServer() as Server);
-    await app.listen(port);
-    logger.log(`Application is running on port ${port}`);
-  } catch (error) {
-    logger.error('Failed to start application', error);
-    process.exit(1);
-  }
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.enableShutdownHooks();
+  configureApp(app);
+  await app.init();
+  app.get(LiveService).attach(app.getHttpServer());
+
+  const port = process.env.PORT ?? 3000;
+  await app.listen(port);
+  new Logger('Bootstrap').log(`Listening on port ${port}`);
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  new Logger('Bootstrap').error('Failed to start', error);
+  process.exit(1);
+});
