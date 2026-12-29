@@ -53,3 +53,4 @@ jobs:
           cd ~/Dwaar/notix
           docker compose up -d --build
           curl -fsS --retry 12 --retry-delay 5 --retry-all-errors http://127.0.0.1:3000/health/ready'
+
